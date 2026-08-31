@@ -232,7 +232,10 @@ const commands = {
   async demo(argv) {
     const example = path.join(__dirname, '..', '..', 'examples', 'tour.guide.json');
     if (!fs.existsSync(example)) fail('the bundled example is missing from this install');
-    return commands.open([example, ...argv]);
+    // The example lives inside the install, which may be read-only and is
+    // replaced on upgrade, so keep demo comments in the temp directory.
+    const scratch = path.join(require('node:os').tmpdir(), 'codeguide-demo.feedback.json');
+    return commands.open([example, '--feedback', scratch, ...argv]);
   },
 
   help() {
