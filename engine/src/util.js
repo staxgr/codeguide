@@ -134,12 +134,26 @@ function parseArgs(argv, spec = {}) {
     const eq = arg.indexOf('=');
     const name = (eq === -1 ? arg : arg.slice(0, eq)).replace(/^--?/, '');
     const key = spec.alias && spec.alias[name] ? spec.alias[name] : name;
-    if (spec.boolean && spec.boolean.includes(key)) {
+    const booleans = spec.boolean || [];
+
+    // --no-thing turns off a boolean flag, and never eats the next argument.
+    if (name.startsWith('no-') && booleans.includes(name.slice(3))) {
+      flags[name.slice(3)] = false;
+      continue;
+    }
+    if (booleans.includes(key)) {
       flags[key] = eq === -1 ? true : arg.slice(eq + 1) !== 'false';
       continue;
     }
+    const assign = (value) => {
+      if (Object.prototype.hasOwnProperty.call(flags, key)) {
+        flags[key] = [].concat(flags[key], value);
+      } else {
+        flags[key] = value;
+      }
+    };
     if (eq !== -1) {
-      flags[key] = arg.slice(eq + 1);
+      assign(arg.slice(eq + 1));
       continue;
     }
     const next = argv[i + 1];
@@ -147,7 +161,7 @@ function parseArgs(argv, spec = {}) {
       flags[key] = true;
       continue;
     }
-    flags[key] = next;
+    assign(next);
     i += 1;
   }
   return { flags, positional };

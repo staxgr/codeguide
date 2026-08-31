@@ -171,7 +171,7 @@ const commands = {
     loadGuide(file);
     const result = await serveGuide(file, {
       port: flags.port,
-      open: flags.open === false ? false : !flags['no-open'],
+      open: flags.open !== false,
       wait: Boolean(flags.wait),
       feedbackFile: typeof flags.feedback === 'string' ? path.resolve(flags.feedback) : null,
     });
