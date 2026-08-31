@@ -1,0 +1,7 @@
+node_modules/
+*.log
+.DS_Store
+
+# Reviews are personal: guides are committable, one reviewer's comments are not.
+.codeguide/*.feedback.json
+.codeguide/*.html

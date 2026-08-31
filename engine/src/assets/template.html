@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="codeguide">
+<title>__TITLE__ — codeguide</title>
+<style>
+__STYLES__
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <button class="btn ghost icon" id="rail-toggle" title="Toggle step list">steps</button>
+    <div class="brand"><span class="brand-mark">cg</span></div>
+    <div class="title-block">
+      <h1 id="guide-title">Guide</h1>
+      <div class="meta" id="guide-meta"></div>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <span class="progress-label" id="progress-label">0/0</span>
+    </div>
+    <div class="topbar-actions">
+      <span class="pill" id="save-pill">ready</span>
+      <button class="btn ghost" id="reviewer-btn" title="Set your name">set name</button>
+      <button class="btn ghost icon" id="theme-btn" title="Toggle theme (t)">theme</button>
+      <button class="btn ghost icon" id="help-btn" title="Keyboard shortcuts (?)">?</button>
+      <button class="btn ghost icon" id="inspector-toggle" title="Toggle side panel">panel</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <nav class="rail" id="rail"></nav>
+    <main class="stage" id="stage"></main>
+    <aside class="inspector" id="inspector">
+      <div class="tabs" id="tabs"></div>
+      <div class="tab-panels" id="tab-panels"></div>
+    </aside>
+  </div>
+
+  <footer class="footer">
+    <button class="btn" id="prev-btn">Previous</button>
+    <button class="btn primary" id="next-btn">Next step</button>
+    <span class="hint"><kbd>j</kbd>/<kbd>k</kbd> move · <kbd>c</kbd> comment · <kbd>f</kbd> replay flow · <kbd>?</kbd> help</span>
+    <span class="spacer"></span>
+    <button class="btn" id="finish-btn">Send feedback</button>
+  </footer>
+</div>
+<div class="toast-wrap" id="toasts"></div>
+<script type="application/json" id="codeguide-data">__DATA__</script>
+<script>
+window.__CODEGUIDE__ = JSON.parse(document.getElementById('codeguide-data').textContent);
+</script>
+<script>
+__APP__
+</script>
+</body>
+</html>

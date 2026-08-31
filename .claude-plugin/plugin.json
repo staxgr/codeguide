@@ -1,0 +1,12 @@
+{
+  "name": "codeguide",
+  "description": "Turn a set of code changes into an interactive, animated local walkthrough that reviewers step through, comment on, and send back as structured feedback.",
+  "version": "0.1.0",
+  "author": {
+    "name": "staxgr"
+  },
+  "homepage": "https://github.com/staxgr/codeguide",
+  "repository": "https://github.com/staxgr/codeguide",
+  "license": "MIT",
+  "keywords": ["code-review", "walkthrough", "onboarding", "diff", "documentation"]
+}

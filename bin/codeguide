@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+# Thin wrapper so `codeguide` works from a checkout or a PATH symlink.
+# The plugin itself calls engine/bin/codeguide.js directly.
+set -e
+here=$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")
+exec node "$here/../engine/bin/codeguide.js" "$@"

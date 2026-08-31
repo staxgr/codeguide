@@ -1,0 +1,22 @@
+{
+  "name": "codeguide",
+  "owner": {
+    "name": "staxgr",
+    "url": "https://github.com/staxgr"
+  },
+  "metadata": {
+    "description": "Interactive code walkthroughs authored by coding agents.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "codeguide",
+      "source": "./",
+      "description": "Turn code changes into an interactive, animated local walkthrough with reviewer feedback that flows back to the agent.",
+      "version": "0.1.0",
+      "author": { "name": "staxgr" },
+      "category": "code-review",
+      "keywords": ["code-review", "walkthrough", "diff", "onboarding"]
+    }
+  ]
+}

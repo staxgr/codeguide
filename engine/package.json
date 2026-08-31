@@ -1,0 +1,11 @@
+{
+  "name": "@staxgr/codeguide",
+  "version": "0.1.0",
+  "description": "Render interactive, animated walkthroughs of code changes and collect reviewer feedback.",
+  "bin": { "codeguide": "bin/codeguide.js" },
+  "main": "src/render.js",
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "files": ["bin", "src"],
+  "repository": { "type": "git", "url": "https://github.com/staxgr/codeguide.git" }
+}

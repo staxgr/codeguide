@@ -1,0 +1,247 @@
+{
+  "codeguide": "1",
+  "id": "rate-limit-tour",
+  "title": "Per-account rate limiting on the public API",
+  "subtitle": "Example guide shipped with codeguide",
+  "summary": "The public API had no per-account ceiling, so one noisy integration could exhaust a shared worker pool. This change adds a sliding-window limiter in Redis, wires it into the request pipeline before authentication-heavy work happens, and returns a `429` with a `Retry-After` header.\n\nRead the steps in order: the limiter itself, then how a request reaches it, then the tests.",
+  "audience": "Reviewers who know the API service but have not seen this branch.",
+  "repo": {
+    "name": "acme/api",
+    "branch": "feat/rate-limit",
+    "base": "main"
+  },
+  "generated": { "by": "example", "at": "2026-01-01T00:00:00Z" },
+  "chapters": [
+    { "id": "core", "title": "The limiter", "summary": "The sliding-window algorithm and its storage." },
+    { "id": "wiring", "title": "Request path", "summary": "Where the limiter sits in the middleware chain." },
+    { "id": "tests", "title": "Tests", "summary": "What is covered and what is deliberately not." }
+  ],
+  "steps": [
+    {
+      "id": "limiter",
+      "chapter": "core",
+      "kind": "change",
+      "title": "A sliding-window limiter backed by Redis",
+      "file": "src/ratelimit/limiter.ts",
+      "narrative": "The limiter keeps one sorted set per account. Each request adds a member scored by timestamp, then everything older than the window is trimmed. The remaining cardinality *is* the current request count — no counters to reset, no fixed-window burst at the boundary.\n\nThe whole thing runs as a single `MULTI` so two concurrent requests can never both read a stale count.\n\n- `ZREMRANGEBYSCORE` drops expired entries\n- `ZCARD` counts what is left\n- `EXPIRE` lets idle keys disappear on their own",
+      "takeaway": "One round trip, one atomic transaction, and the key expires by itself if the account goes quiet.",
+      "focus": [
+        { "line": 21, "endLine": 26, "title": "The atomic part", "note": "Everything that decides the verdict happens inside one MULTI/EXEC, so the count a request sees is the count it caused." }
+      ],
+      "callouts": [
+        { "line": 31, "title": "Why ceil()", "body": "`Retry-After` is expressed in whole seconds; rounding down would tell the client to retry while it is still blocked." }
+      ],
+      "diff": {
+        "file": "src/ratelimit/limiter.ts",
+        "language": "typescript",
+        "status": "added",
+        "hunks": [
+          {
+            "header": "new file",
+            "oldStart": 0,
+            "newStart": 1,
+            "lines": [
+              "+import type { Redis } from 'ioredis';",
+              "+",
+              "+export interface LimitVerdict {",
+              "+  allowed: boolean;",
+              "+  remaining: number;",
+              "+  retryAfterSeconds: number;",
+              "+}",
+              "+",
+              "+export class SlidingWindowLimiter {",
+              "+  constructor(",
+              "+    private readonly redis: Redis,",
+              "+    private readonly limit: number,",
+              "+    private readonly windowMs: number,",
+              "+  ) {}",
+              "+",
+              "+  async check(accountId: string): Promise<LimitVerdict> {",
+              "+    const key = `ratelimit:${accountId}`;",
+              "+    const now = Date.now();",
+              "+    const windowStart = now - this.windowMs;",
+              "+",
+              "+    const [, , countReply] = await this.redis",
+              "+      .multi()",
+              "+      .zremrangebyscore(key, 0, windowStart)",
+              "+      .zadd(key, now, `${now}-${Math.random()}`)",
+              "+      .zcard(key)",
+              "+      .pexpire(key, this.windowMs)",
+              "+      .exec();",
+              "+",
+              "+    const used = Number(countReply?.[1] ?? 0);",
+              "+    return {",
+              "+      allowed: used <= this.limit,",
+              "+      remaining: Math.max(0, this.limit - used),",
+              "+      retryAfterSeconds: Math.ceil(this.windowMs / 1000),",
+              "+    };",
+              "+  }",
+              "+}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "middleware",
+      "chapter": "wiring",
+      "kind": "change",
+      "title": "The middleware turns a verdict into a response",
+      "file": "src/http/middleware/rate-limit.ts",
+      "narrative": "The middleware is deliberately thin: it resolves the account, asks the limiter, and either sets headers and continues or short-circuits with `429`.\n\nNote the failure mode — if Redis is unreachable the request is **allowed**. A rate limiter that takes the API down with it is worse than no rate limiter, so the error is logged and the request proceeds.",
+      "takeaway": "Fail open, and always emit the `X-RateLimit-*` headers so clients can back off before they hit the wall.",
+      "flow": "request",
+      "focus": [
+        { "line": 14, "endLine": 17, "note": "The fail-open branch. This is the line most worth arguing about in review." }
+      ],
+      "diff": {
+        "file": "src/http/middleware/rate-limit.ts",
+        "language": "typescript",
+        "status": "added",
+        "hunks": [
+          {
+            "header": "new file",
+            "oldStart": 0,
+            "newStart": 1,
+            "lines": [
+              "+import type { RequestHandler } from 'express';",
+              "+import { SlidingWindowLimiter } from '../../ratelimit/limiter';",
+              "+import { logger } from '../../log';",
+              "+",
+              "+export function rateLimit(limiter: SlidingWindowLimiter): RequestHandler {",
+              "+  return async (req, res, next) => {",
+              "+    const accountId = req.account?.id;",
+              "+    if (!accountId) return next();",
+              "+",
+              "+    let verdict;",
+              "+    try {",
+              "+      verdict = await limiter.check(accountId);",
+              "+    } catch (error) {",
+              "+      logger.error({ error, accountId }, 'rate limiter unavailable, allowing request');",
+              "+      return next();",
+              "+    }",
+              "+",
+              "+    res.setHeader('X-RateLimit-Remaining', verdict.remaining);",
+              "+    if (verdict.allowed) return next();",
+              "+",
+              "+    res.setHeader('Retry-After', verdict.retryAfterSeconds);",
+              "+    return res.status(429).json({ error: 'rate_limited' });",
+              "+  };",
+              "+}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pipeline",
+      "chapter": "wiring",
+      "kind": "change",
+      "title": "Where it sits in the middleware chain",
+      "file": "src/http/server.ts",
+      "narrative": "Order matters twice here.\n\nThe limiter runs **after** `authenticate` because it needs an account id, and **before** `resolveWorkspace`, which is the expensive database call this change is meant to protect. Moving it any later would let a hostile client pay nothing while the server pays for a workspace lookup.",
+      "takeaway": "After auth, before anything expensive.",
+      "flow": "request",
+      "focus": [{ "line": 26, "note": "The one line that matters — everything else is context so you can see the neighbours." }],
+      "diff": {
+        "file": "src/http/server.ts",
+        "language": "typescript",
+        "status": "modified",
+        "hunks": [
+          {
+            "header": "function buildServer()",
+            "oldStart": 18,
+            "newStart": 18,
+            "lines": [
+              " import { authenticate } from './middleware/authenticate';",
+              "+import { rateLimit } from './middleware/rate-limit';",
+              " import { resolveWorkspace } from './middleware/workspace';",
+              " ",
+              " export function buildServer(deps: Deps) {",
+              "   const app = express();",
+              "   app.use(requestId());",
+              "   app.use(authenticate(deps.tokens));",
+              "+  app.use(rateLimit(deps.limiter));",
+              "   app.use(resolveWorkspace(deps.db));",
+              "   app.use('/v1', routes(deps));",
+              "   return app;",
+              " }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tests",
+      "chapter": "tests",
+      "kind": "test",
+      "title": "What the tests pin down",
+      "file": "test/ratelimit/limiter.test.ts",
+      "narrative": "Three behaviours are pinned: the boundary (the Nth request passes, the N+1th does not), the window sliding open again, and the fail-open path when Redis throws.\n\nThe clock is injected rather than mocked globally, so these tests do not race with anything else in the suite.",
+      "takeaway": "The fail-open test is the one that will catch a future refactor turning a logged error back into a thrown one.",
+      "diff": {
+        "file": "test/ratelimit/limiter.test.ts",
+        "language": "typescript",
+        "status": "added",
+        "hunks": [
+          {
+            "header": "new file",
+            "oldStart": 0,
+            "newStart": 1,
+            "lines": [
+              "+describe('SlidingWindowLimiter', () => {",
+              "+  it('allows exactly `limit` requests inside the window', async () => {",
+              "+    const limiter = new SlidingWindowLimiter(redis, 3, 1000);",
+              "+    for (let i = 0; i < 3; i += 1) {",
+              "+      expect((await limiter.check('acct')).allowed).toBe(true);",
+              "+    }",
+              "+    expect((await limiter.check('acct')).allowed).toBe(false);",
+              "+  });",
+              "+",
+              "+  it('lets the window slide open again', async () => {",
+              "+    const limiter = new SlidingWindowLimiter(redis, 1, 50);",
+              "+    await limiter.check('acct');",
+              "+    await sleep(60);",
+              "+    expect((await limiter.check('acct')).allowed).toBe(true);",
+              "+  });",
+              "+});"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "flows": [
+    {
+      "id": "request",
+      "title": "A request that gets rate limited",
+      "trigger": "GET /v1/projects with a valid token, 4th call in one second",
+      "summary": "Follow the call path from the socket to the 429 response.",
+      "frames": [
+        { "kind": "entry", "label": "GET /v1/projects", "file": "src/http/server.ts", "line": 22, "step": "pipeline", "detail": "Express matches the route and starts the middleware chain." },
+        { "kind": "call", "label": "authenticate()", "symbol": "authenticate(deps.tokens)", "file": "src/http/middleware/authenticate.ts", "line": 31, "step": "pipeline", "detail": "Verifies the bearer token and sets req.account." },
+        { "kind": "call", "label": "rateLimit()", "symbol": "rateLimit(deps.limiter)", "file": "src/http/middleware/rate-limit.ts", "line": 7, "step": "middleware", "detail": "Reads req.account.id — this is why it cannot run before authenticate." },
+        { "kind": "async", "label": "limiter.check()", "symbol": "SlidingWindowLimiter.check", "file": "src/ratelimit/limiter.ts", "line": 21, "step": "limiter", "detail": "One MULTI: trim, add, count, expire." },
+        { "kind": "branch", "label": "used > limit", "file": "src/ratelimit/limiter.ts", "line": 29, "step": "limiter", "detail": "Fourth request in the window, so allowed is false." },
+        { "kind": "return", "label": "429 rate_limited", "file": "src/http/middleware/rate-limit.ts", "line": 22, "step": "middleware", "detail": "Retry-After is set and the chain stops — resolveWorkspace never runs." }
+      ]
+    },
+    {
+      "id": "outage",
+      "title": "Redis is down",
+      "trigger": "Same request, but Redis refuses the connection",
+      "summary": "The path that decides whether an infrastructure failure becomes an outage.",
+      "frames": [
+        { "kind": "call", "label": "rateLimit()", "file": "src/http/middleware/rate-limit.ts", "line": 11, "step": "middleware", "detail": "Enters the try block." },
+        { "kind": "error", "label": "ECONNREFUSED", "file": "src/ratelimit/limiter.ts", "line": 21, "step": "limiter", "detail": "The MULTI rejects." },
+        { "kind": "return", "label": "next() — request allowed", "file": "src/http/middleware/rate-limit.ts", "line": 15, "step": "middleware", "detail": "Logged at error level, then the request continues unlimited." }
+      ]
+    }
+  ],
+  "checklist": [
+    { "text": "Is failing open the right call for this endpoint?", "step": "middleware" },
+    { "text": "Should the limit be per-account or per-token?", "step": "limiter" },
+    { "text": "Does `X-RateLimit-Remaining` leak anything to an unauthenticated caller?", "step": "middleware" },
+    { "text": "Is there a test for the fail-open branch?", "step": "tests" }
+  ]
+}
