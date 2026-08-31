@@ -147,6 +147,7 @@ async function serveGuide(guideFile, options = {}) {
   if (options.open !== false) openBrowser(url);
 
   if (!options.wait) {
+    info('Ctrl+C to stop serving');
     return { server, url, port, done };
   }
 

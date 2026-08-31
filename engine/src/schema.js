@@ -234,8 +234,8 @@ function computeStats(steps) {
   const files = new Set();
   for (const step of steps) {
     if (step.file) files.add(step.file);
+    if (step.code && step.code.file) files.add(step.code.file);
     if (step.code && step.code.mode === 'diff') {
-      if (step.code.file) files.add(step.code.file);
       for (const hunk of step.code.hunks || []) {
         for (const line of hunk.lines) {
           if (line.type === 'add') additions += 1;

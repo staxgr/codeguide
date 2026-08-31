@@ -75,6 +75,7 @@ a { color: var(--accent); }
   display: grid;
   grid-template-rows: auto 1fr auto;
   height: 100vh;
+  max-width: 100%;
   overflow: hidden;
 }
 
@@ -84,6 +85,8 @@ a { color: var(--accent); }
   display: flex;
   align-items: center;
   gap: 16px;
+  min-width: 0;
+  overflow: hidden;
   padding: 10px 16px;
   background: var(--bg-elevated);
   border-bottom: 1px solid var(--border);
@@ -180,6 +183,7 @@ a { color: var(--accent); }
 /* ---------- step rail ---------- */
 
 .rail {
+  grid-column: 1;
   border-right: 1px solid var(--border);
   background: var(--bg-panel);
   overflow-y: auto;
@@ -245,6 +249,7 @@ a { color: var(--accent); }
 /* ---------- stage ---------- */
 
 .stage {
+  grid-column: 2;
   overflow-y: auto;
   min-width: 0;
   scroll-behavior: smooth;
@@ -527,6 +532,7 @@ a { color: var(--accent); }
 /* ---------- inspector ---------- */
 
 .inspector {
+  grid-column: 3;
   border-left: 1px solid var(--border);
   background: var(--bg-panel);
   display: flex; flex-direction: column;
@@ -719,16 +725,25 @@ a { color: var(--accent); }
 
 @media (max-width: 1180px) {
   .app .main { grid-template-columns: var(--rail) minmax(0, 1fr) 0; }
-  .inspector { position: fixed; right: 0; top: 0; bottom: 0; width: 340px; z-index: 40; opacity: 0; pointer-events: none; }
+  .inspector {
+    position: fixed; right: 0; top: 52px; bottom: 0; width: min(340px, 88vw);
+    z-index: 25; opacity: 0; pointer-events: none;
+  }
   .app.inspector-open .inspector { opacity: 1; pointer-events: auto; box-shadow: -12px 0 40px rgba(0,0,0,.4); }
+  .progress-wrap { display: none; }
 }
 @media (max-width: 860px) {
   .app .main { grid-template-columns: 0 minmax(0, 1fr) 0; }
-  .rail { position: fixed; left: 0; top: 0; bottom: 0; width: 268px; z-index: 40; opacity: 0; pointer-events: none; }
+  .rail {
+    position: fixed; left: 0; top: 52px; bottom: 0; width: min(268px, 82vw);
+    z-index: 25; opacity: 0; pointer-events: none;
+  }
   .app.rail-open .rail { opacity: 1; pointer-events: auto; box-shadow: 12px 0 40px rgba(0,0,0,.4); }
   .stage-inner { padding: 18px 14px 80px; }
-  .line { grid-template-columns: 34px 0 16px minmax(0,1fr) 24px; }
   .line .ln.old { display: none; }
+  .line { grid-template-columns: 40px 16px minmax(0, 1fr) 24px; }
+  .focus-note, .line-thread { padding-left: 56px; margin-left: 0; }
+  #save-pill, .footer .hint { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

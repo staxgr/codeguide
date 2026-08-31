@@ -51,6 +51,9 @@ function git(args, opts = {}) {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
   } catch (err) {
+    // `git diff --no-index` exits 1 whenever the files differ, which is the
+    // normal case for us, so a non-zero exit with output is still a result.
+    if (opts.allowNonZero && err.stdout) return err.stdout.toString();
     if (opts.allowFailure) return null;
     const detail = (err.stderr || err.message || '').toString().trim();
     fail(`git ${args.join(' ')} failed: ${detail}`);

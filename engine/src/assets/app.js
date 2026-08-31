@@ -503,7 +503,7 @@
         ]));
       }
       lineNotes.forEach(function (note) {
-        body.appendChild(renderNoteThread(note, step));
+        body.appendChild(renderNoteThread(note));
       });
       if (state.composerAt && state.composerAt.stepId === step.id
         && state.composerAt.side === side && state.composerAt.line === number) {
@@ -595,11 +595,11 @@
     { id: 'praise', label: 'Praise' },
   ];
 
-  function renderNoteThread(note, step) {
-    return h('div', { class: 'line-thread' }, [renderNoteCard(note, step, false)]);
+  function renderNoteThread(note) {
+    return h('div', { class: 'line-thread' }, [renderNoteCard(note, false)]);
   }
 
-  function renderNoteCard(note, step, compact) {
+  function renderNoteCard(note, compact) {
     return h('div', { class: 'note-card' + (note.resolved ? ' resolved' : ''), 'data-type': note.type }, [
       h('div', { class: 'note-head' }, [
         h('span', { class: 'note-type', text: (TYPES.filter(function (t) { return t.id === note.type; })[0] || { label: note.type }).label }),
@@ -633,7 +633,6 @@
   }
 
   function renderComposer(step, side, line, snippet) {
-    var draft = { type: state.composerAt.type || 'question', body: state.composerAt.body || '' };
     var textarea = h('textarea', {
       placeholder: 'Ask a question, or describe the change you want...',
       oninput: function (event) { state.composerAt.body = event.target.value; },
@@ -642,7 +641,7 @@
         if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') { event.preventDefault(); submit(); }
       },
     });
-    textarea.value = draft.body;
+    textarea.value = state.composerAt.body || '';
 
     function submit() {
       var body = textarea.value.trim();
@@ -845,7 +844,7 @@
     }
     var wrap = h('div', { class: 'note-list' });
     list.slice().reverse().forEach(function (note) {
-      var card = renderNoteCard(note, null, true);
+      var card = renderNoteCard(note, true);
       card.addEventListener('click', function () {
         var step = stepById[note.stepId];
         if (!step) return;
@@ -1143,7 +1142,6 @@
         event.preventDefault(); prev(); break;
       case 'c': {
         var step = currentStep();
-        var focus = (step.focus || [])[0];
         var target = qs('.line.focus') || qs('.line.add') || qs('.line');
         if (target) {
           openComposer(step, target.dataset.side || 'new', Number(target.dataset.line) || null, target.querySelector('.code').textContent);
@@ -1208,6 +1206,14 @@
     if (CONFIG.mode !== 'server') qs('#save-pill').textContent = 'browser storage';
 
     document.addEventListener('keydown', onKey);
+    window.addEventListener('pagehide', function () {
+      if (CONFIG.mode !== 'server' || !state.dirty) return;
+      // The debounced save may not have fired yet; a beacon survives the unload.
+      try {
+        var blob = new Blob([JSON.stringify(feedbackDoc())], { type: 'application/json' });
+        navigator.sendBeacon('./api/feedback', blob);
+      } catch (e) { /* nothing more we can do here */ }
+    });
     window.addEventListener('beforeunload', function (event) {
       if (CONFIG.mode === 'server' || !state.dirty) return undefined;
       event.preventDefault();

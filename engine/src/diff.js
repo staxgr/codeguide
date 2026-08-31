@@ -113,7 +113,10 @@ function readDiff({ range, paths = [], context = 4, cwd, includeUntracked = fals
     const listed = git(['ls-files', '--others', '--exclude-standard'], { cwd, allowFailure: true }) || '';
     for (const untracked of listed.split('\n').map((l) => l.trim()).filter(Boolean)) {
       if (paths.length && !paths.some((p) => untracked === p || untracked.startsWith(`${p}/`))) continue;
-      const extra = git(['--no-pager', 'diff', '--no-color', '--no-index', `-U${context}`, '/dev/null', untracked], { cwd, allowFailure: true });
+      const extra = git(
+        ['--no-pager', 'diff', '--no-color', '--no-index', `-U${context}`, '/dev/null', untracked],
+        { cwd, allowFailure: true, allowNonZero: true },
+      );
       if (!extra) continue;
       for (const f of parseUnifiedDiff(extra)) {
         f.status = 'added';
